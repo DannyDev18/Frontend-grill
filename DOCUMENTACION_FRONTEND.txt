@@ -1,0 +1,510 @@
+# DOCUMENTACIÓN API - SISTEMA DE PEDIDOS GRILL
+# ==============================================
+
+## URL BASE DE LA API
+http://localhost:8000
+
+## DOCUMENTACIÓN INTERACTIVA
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+## HEADERS REQUERIDOS
+Content-Type: application/json
+
+## ESTRUCTURA DE RESPUESTAS
+Todas las respuestas siguen el formato estándar HTTP con códigos de estado apropiados.
+
+## ENDPOINTS DISPONIBLES
+
+### 1. VERIFICAR ESTADO DE LA API
+**GET** /
+**GET** /health
+
+**Descripción:** Verifica que la API esté funcionando correctamente.
+
+**Ejemplo Response:**
+```json
+{
+  "mensaje": "🍽️ Sistema de Pedidos - API funcionando correctamente",
+  "version": "1.0.0",
+  "documentacion": "/docs",
+  "endpoints": {
+    "productos": "/api/productos",
+    "pedidos": "/api/pedidos"
+  }
+}
+```
+
+### 2. PRODUCTOS - CATÁLOGO
+
+#### Obtener Todos los Productos
+**GET** /api/productos/
+
+**Query Parameters:**
+- skip: int (opcional, default: 0) - Para paginación
+- limit: int (opcional, default: 100, max: 100) - Límite de resultados
+- categoria: str (opcional) - Filtrar por categoría
+- disponible: bool (opcional) - Filtrar por disponibilidad
+
+**Ejemplo Request:**
+```javascript
+fetch('http://localhost:8000/api/productos/?categoria=Hamburguesas&disponible=true&limit=20')
+```
+
+**Ejemplo Response:**
+```json
+[
+  {
+    "id": 1,
+    "nombre": "Hamburguesa Clásica",
+    "descripcion": "Hamburguesa con carne, lechuga, tomate y queso",
+    "precio": 8500.0,
+    "categoria": "Hamburguesas",
+    "imagen_url": null,
+    "disponible": true
+  },
+  {
+    "id": 2,
+    "nombre": "Hamburguesa BBQ",
+    "descripcion": "Hamburguesa con salsa BBQ, cebolla caramelizada y tocino",
+    "precio": 9500.0,
+    "categoria": "Hamburguesas",
+    "imagen_url": null,
+    "disponible": true
+  }
+]
+```
+
+#### Obtener Producto por ID
+**GET** /api/productos/{producto_id}
+
+**Ejemplo Request:**
+```javascript
+fetch('http://localhost:8000/api/productos/1')
+```
+
+**Ejemplo Response:**
+```json
+{
+  "id": 1,
+  "nombre": "Hamburguesa Clásica",
+  "descripcion": "Hamburguesa con carne, lechuga, tomate y queso",
+  "precio": 8500.0,
+  "categoria": "Hamburguesas",
+  "imagen_url": null,
+  "disponible": true
+}
+```
+
+#### Obtener Categorías
+**GET** /api/productos/categorias/
+
+**Ejemplo Response:**
+```json
+["Hamburguesas", "Pizzas", "Acompañamientos", "Bebidas"]
+```
+
+### 3. PEDIDOS - GESTIÓN COMPLETA
+
+#### Crear Nuevo Pedido (ENDPOINT PRINCIPAL)
+**POST** /api/pedidos/
+
+**Descripción:** Este es el endpoint más importante para el frontend. Crea un pedido completo y devuelve el link de WhatsApp.
+
+**Request Body:**
+```json
+{
+  "cliente_nombre": "Juan Pérez",
+  "cliente_telefono": "1234567890",
+  "notas": "Sin cebolla en la hamburguesa",
+  "items": [
+    {
+      "producto_id": 1,
+      "cantidad": 2
+    },
+    {
+      "producto_id": 4,
+      "cantidad": 1
+    }
+  ]
+}
+```
+
+**Ejemplo Request JavaScript:**
+```javascript
+const pedido = {
+  cliente_nombre: "Juan Pérez",
+  cliente_telefono: "1234567890",
+  notas: "Sin cebolla en la hamburguesa",
+  items: [
+    { producto_id: 1, cantidad: 2 },
+    { producto_id: 4, cantidad: 1 }
+  ]
+};
+
+const response = await fetch('http://localhost:8000/api/pedidos/', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify(pedido)
+});
+
+const resultado = await response.json();
+```
+
+**Response (201 Created):**
+```json
+{
+  "pedido": {
+    "id": 1,
+    "cliente_nombre": "Juan Pérez",
+    "cliente_telefono": "1234567890",
+    "total": 20500.0,
+    "estado": "pendiente",
+    "fecha_creacion": "2024-11-27T21:30:00.000Z",
+    "notas": "Sin cebolla en la hamburguesa",
+    "items": [
+      {
+        "id": 1,
+        "producto_id": 1,
+        "cantidad": 2,
+        "precio_unitario": 8500.0,
+        "subtotal": 17000.0,
+        "producto": {
+          "id": 1,
+          "nombre": "Hamburguesa Clásica"
+        }
+      },
+      {
+        "id": 2,
+        "producto_id": 4,
+        "cantidad": 1,
+        "precio_unitario": 3500.0,
+        "subtotal": 3500.0,
+        "producto": {
+          "id": 4,
+          "nombre": "Papas Fritas"
+        }
+      }
+    ]
+  },
+  "whatsapp_link": "https://wa.me/1234567890?text=%F0%9F%8D%BD%EF%B8%8F%20*NUEVO%20PEDIDO%20%231*...",
+  "mensaje_whatsapp": "🍽️ *NUEVO PEDIDO #1*\n\n👤 *Cliente:* Juan Pérez..."
+}
+```
+
+#### FLUJO COMPLETO PARA EL FRONTEND:
+```javascript
+// 1. Obtener productos para mostrar catálogo
+async function obtenerProductos() {
+  const response = await fetch('http://localhost:8000/api/productos/');
+  return await response.json();
+}
+
+// 2. Crear pedido cuando el usuario confirme
+async function crearPedido(clienteData, carrito) {
+  const pedidoData = {
+    cliente_nombre: clienteData.nombre,
+    cliente_telefono: clienteData.telefono,
+    notas: clienteData.notas,
+    items: carrito.map(item => ({
+      producto_id: item.producto.id,
+      cantidad: item.cantidad
+    }))
+  };
+
+  try {
+    const response = await fetch('http://localhost:8000/api/pedidos/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pedidoData)
+    });
+
+    if (response.ok) {
+      const resultado = await response.json();
+      
+      // 3. Redirigir a WhatsApp
+      window.open(resultado.whatsapp_link, '_blank');
+      
+      // 4. Mostrar confirmación al usuario
+      return {
+        exito: true,
+        pedido_id: resultado.pedido.id,
+        total: resultado.pedido.total
+      };
+    } else {
+      const error = await response.json();
+      throw new Error(error.detail);
+    }
+  } catch (error) {
+    return {
+      exito: false,
+      error: error.message
+    };
+  }
+}
+```
+
+#### Obtener Pedido por ID
+**GET** /api/pedidos/{pedido_id}
+
+**Ejemplo Request:**
+```javascript
+fetch('http://localhost:8000/api/pedidos/1')
+```
+
+#### Generar Link de WhatsApp para Pedido Existente
+**GET** /api/pedidos/{pedido_id}/whatsapp
+
+**Response:**
+```json
+{
+  "whatsapp_link": "https://wa.me/1234567890?text=...",
+  "mensaje": "🍽️ *NUEVO PEDIDO #1*...",
+  "numero_pedido": 1
+}
+```
+
+#### Listar Pedidos (Para Administración)
+**GET** /api/pedidos/
+
+**Query Parameters:**
+- skip: int (opcional, default: 0)
+- limit: int (opcional, default: 10, max: 100)
+- estado: str (opcional) - "pendiente", "procesando", "enviado", "entregado", "cancelado"
+
+### 4. ADMINISTRACIÓN (Endpoints para Panel Admin)
+
+#### Actualizar Estado de Pedido
+**PATCH** /api/pedidos/{pedido_id}/estado?nuevo_estado=procesando
+
+#### Obtener Estadísticas
+**GET** /api/pedidos/estadisticas/resumen
+
+#### Crear Producto (Admin)
+**POST** /api/productos/
+```json
+{
+  "nombre": "Nueva Pizza",
+  "descripcion": "Descripción del producto",
+  "precio": 15000.0,
+  "categoria": "Pizzas",
+  "disponible": true
+}
+```
+
+### 5. INICIALIZAR DATOS DE EJEMPLO
+
+#### Crear Productos de Ejemplo
+**POST** /init-data
+
+**Descripción:** Crea productos de ejemplo para testing. Solo usar en desarrollo.
+
+## CÓDIGOS DE ERROR COMUNES
+
+### 400 Bad Request
+```json
+{
+  "detail": "El pedido debe tener al menos un item"
+}
+```
+
+### 404 Not Found
+```json
+{
+  "detail": "Producto no encontrado"
+}
+```
+
+### 422 Validation Error
+```json
+{
+  "detail": [
+    {
+      "loc": ["body", "cliente_nombre"],
+      "msg": "field required",
+      "type": "value_error.missing"
+    }
+  ]
+}
+```
+
+## VALIDACIONES IMPORTANTES
+
+### Para Pedidos:
+- cliente_nombre: Obligatorio, no puede estar vacío
+- cliente_telefono: Obligatorio, mínimo 8 dígitos
+- items: Obligatorio, al menos 1 item
+- cantidad: Debe ser mayor a 0
+- Los productos deben existir y estar disponibles
+
+### Para Productos:
+- nombre: Obligatorio
+- precio: Obligatorio, mayor a 0
+- disponible: Boolean, default true
+
+## CONFIGURACIÓN PARA DESARROLLO
+
+1. **CORS:** La API está configurada para aceptar requests desde cualquier origen en desarrollo
+2. **Puerto:** La API corre en el puerto 8000 por defecto
+3. **Base de datos:** SQLite local (pedidos.db)
+4. **WhatsApp:** El número por defecto es "1234567890", cambiar en las configuraciones
+
+## EJEMPLO COMPLETO DE INTEGRACIÓN
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sistema de Pedidos</title>
+</head>
+<body>
+    <div id="productos"></div>
+    <div id="carrito"></div>
+    <form id="formPedido">
+        <input type="text" id="nombre" placeholder="Nombre" required>
+        <input type="tel" id="telefono" placeholder="Teléfono" required>
+        <textarea id="notas" placeholder="Notas (opcional)"></textarea>
+        <button type="submit">Confirmar Pedido</button>
+    </form>
+
+    <script>
+        let carrito = [];
+        let productos = [];
+
+        // Cargar productos al iniciar
+        async function cargarProductos() {
+            try {
+                const response = await fetch('http://localhost:8000/api/productos/');
+                productos = await response.json();
+                mostrarProductos();
+            } catch (error) {
+                console.error('Error al cargar productos:', error);
+            }
+        }
+
+        // Mostrar productos en el DOM
+        function mostrarProductos() {
+            const container = document.getElementById('productos');
+            container.innerHTML = productos.map(producto => `
+                <div class="producto">
+                    <h3>${producto.nombre}</h3>
+                    <p>${producto.descripcion}</p>
+                    <p>$${producto.precio}</p>
+                    <button onclick="agregarAlCarrito(${producto.id})">
+                        Agregar al Carrito
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        // Agregar producto al carrito
+        function agregarAlCarrito(productoId) {
+            const producto = productos.find(p => p.id === productoId);
+            const itemExistente = carrito.find(item => item.producto.id === productoId);
+            
+            if (itemExistente) {
+                itemExistente.cantidad++;
+            } else {
+                carrito.push({ producto, cantidad: 1 });
+            }
+            
+            actualizarCarrito();
+        }
+
+        // Actualizar vista del carrito
+        function actualizarCarrito() {
+            const container = document.getElementById('carrito');
+            const total = carrito.reduce((sum, item) => 
+                sum + (item.producto.precio * item.cantidad), 0
+            );
+
+            container.innerHTML = `
+                <h3>Carrito de Compras</h3>
+                ${carrito.map(item => `
+                    <div>
+                        ${item.producto.nombre} x${item.cantidad} = $${item.producto.precio * item.cantidad}
+                    </div>
+                `).join('')}
+                <div><strong>Total: $${total}</strong></div>
+            `;
+        }
+
+        // Enviar pedido
+        document.getElementById('formPedido').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (carrito.length === 0) {
+                alert('El carrito está vacío');
+                return;
+            }
+
+            const pedidoData = {
+                cliente_nombre: document.getElementById('nombre').value,
+                cliente_telefono: document.getElementById('telefono').value,
+                notas: document.getElementById('notas').value,
+                items: carrito.map(item => ({
+                    producto_id: item.producto.id,
+                    cantidad: item.cantidad
+                }))
+            };
+
+            try {
+                const response = await fetch('http://localhost:8000/api/pedidos/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(pedidoData)
+                });
+
+                if (response.ok) {
+                    const resultado = await response.json();
+                    alert(`¡Pedido creado exitosamente! ID: ${resultado.pedido.id}`);
+                    
+                    // Abrir WhatsApp
+                    window.open(resultado.whatsapp_link, '_blank');
+                    
+                    // Limpiar formulario y carrito
+                    carrito = [];
+                    document.getElementById('formPedido').reset();
+                    actualizarCarrito();
+                } else {
+                    const error = await response.json();
+                    alert(`Error: ${error.detail}`);
+                }
+            } catch (error) {
+                alert(`Error de conexión: ${error.message}`);
+            }
+        });
+
+        // Inicializar aplicación
+        cargarProductos();
+    </script>
+</body>
+</html>
+```
+
+## NOTAS IMPORTANTES PARA EL DESARROLLO
+
+1. **Inicialización:** Ejecutar `POST /init-data` para crear productos de ejemplo
+2. **CORS:** Asegurarse de que el frontend esté en los orígenes permitidos
+3. **Validación:** La API valida todos los datos antes de procesar
+4. **WhatsApp:** El link generado incluye el mensaje completo del pedido
+5. **Estados:** Los pedidos se crean siempre en estado "pendiente"
+6. **Precios:** Se calculan automáticamente basados en los productos actuales
+7. **Disponibilidad:** Solo se pueden agregar productos disponibles
+
+## FLUJO COMPLETO DEL SISTEMA (IMPLEMENTADO)
+
+✅ 1. Cliente entra al sitio
+✅ 2. Cliente ve catálogo (GET /api/productos/)
+✅ 3. Cliente agrega productos (Frontend maneja carrito)
+✅ 4. Cliente revisa carrito (Frontend)
+✅ 5. Cliente llena datos (nombre + teléfono)
+✅ 6. Cliente presiona "Confirmar pedido"
+✅ 7. Frontend envía pedido al backend (POST /api/pedidos/)
+✅ 8. Backend guarda pedido, calcula total, genera ID
+✅ 9. Backend devuelve ID y link de WhatsApp
+✅ 10. Frontend abre WhatsApp con el pedido
+✅ 11. Cliente envía mensaje al dueño
+✅ 12. El dueño procesa la entrega

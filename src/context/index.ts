@@ -1,0 +1,1 @@
+export { ProveedorCarrito, useCarrito } from './CarritoContext';
